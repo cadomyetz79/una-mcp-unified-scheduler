@@ -669,8 +669,9 @@ def requested_context_for_followup(
         context,
         avoid_days=tuple(day for day in _WEEKDAY_NAMES if day in days),
         required_preferences=tuple(
-            preference for preference in _PREFERENCES
-            if preference in required
+            preference for preference in (
+                "avoid_days", "earliest_start", "latest_end"
+            ) if preference in required
         ),
     )
 
