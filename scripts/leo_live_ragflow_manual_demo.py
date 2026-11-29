@@ -550,7 +550,7 @@ async def run(
             print(f"Live synthetic {policy_backend} retrieval enabled.")
             print("Example: Plan CIS376 and CIS410")
             print("Example: Avoid Friday classes.")
-            print("Each message starts a new agent run.")
+            print("Supported scheduling follow-ups use deterministic replanning.")
             print()
             print("No real Entra login or Banner data.")
             print("No enrollment operations available.")
@@ -569,7 +569,7 @@ async def run(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Local synthetic Leo + MCP + RAGFlow demo"
+        description="Local synthetic Leo + MCP + optional RAGFlow or Haystack demo"
     )
     parser.add_argument(
         "--policy-backend",
