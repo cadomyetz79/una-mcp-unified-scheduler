@@ -239,12 +239,26 @@ def install_browser_session_routes(
         )
 
         try:
-            result = await assistant_runner(
-                question=effective_question,
-                student_id=session.student_id,
-                term_id=term_id,
-                bearer_token=session.bearer_token,
+            # Recognized follow-ups carry a typed, server-side snapshot.
+            # When supported, deterministically replan instead of asking
+            # the LLM to reconstruct requirements from prose.
+            direct_planner = getattr(
+                assistant_runner, "plan_verified", None
             )
+            if pending_requested is not None and callable(direct_planner):
+                result = await direct_planner(
+                    plan_context=pending_requested,
+                    student_id=session.student_id,
+                    term_id=term_id,
+                    bearer_token=session.bearer_token,
+                )
+            else:
+                result = await assistant_runner(
+                    question=effective_question,
+                    student_id=session.student_id,
+                    term_id=term_id,
+                    bearer_token=session.bearer_token,
+                )
         except Exception:
             raise HTTPException(
                 503, "Scheduling service is unavailable."
