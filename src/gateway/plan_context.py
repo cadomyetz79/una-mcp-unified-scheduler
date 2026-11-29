@@ -126,7 +126,7 @@ def from_verified_planner_result(
         getattr(result, "stopped_reason", None) != "answered"
         or getattr(result, "grounded", None) is not True
         or getattr(result, "answer_source", None)
-        not in ("model", "model+system_note")
+        not in ("model", "model+system_note", "system_verified_plan")
         or getattr(result, "blocked", None)
         or getattr(result, "evidence_missing", None)
     ):
