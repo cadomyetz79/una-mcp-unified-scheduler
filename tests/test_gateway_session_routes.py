@@ -499,7 +499,7 @@ def test_unverified_followup_keeps_requirements_for_next_request():
             assert (await ask(
                 "I can't have classes on Fridays."
             ))["plan_cards"] is not None
-            context = store.read_plan_context(
+            _, context = store.read_plan_snapshot(
                 cookie_value=ticket.cookie_value,
                 term_id="2027SP",
             )
@@ -509,7 +509,7 @@ def test_unverified_followup_keeps_requirements_for_next_request():
             assert wed["plan_cards"] is None
             assert "requirement was recorded" in wed["answer"]
             assert "Untrusted agent answer" not in wed["answer"]
-            context = store.read_plan_context(
+            _, context = store.read_plan_snapshot(
                 cookie_value=ticket.cookie_value,
                 term_id="2027SP",
             )
@@ -518,7 +518,7 @@ def test_unverified_followup_keeps_requirements_for_next_request():
 
             policy = await ask("Policy: What guidance is available?")
             assert policy["answer"] == "A fictional policy excerpt."
-            context = store.read_plan_context(
+            _, context = store.read_plan_snapshot(
                 cookie_value=ticket.cookie_value,
                 term_id="2027SP",
             )
@@ -527,7 +527,7 @@ def test_unverified_followup_keeps_requirements_for_next_request():
             invalid = await ask("I'd prefer classes starting after 10 AM.")
             assert invalid["plan_cards"] is None
             assert "requirement was recorded" in invalid["answer"]
-            context = store.read_plan_context(
+            _, context = store.read_plan_snapshot(
                 cookie_value=ticket.cookie_value,
                 term_id="2027SP",
             )
@@ -540,7 +540,7 @@ def test_unverified_followup_keeps_requirements_for_next_request():
             assert valid["plan_cards"]["options"][0]["sections"] == [
                 {"course_id": "CIS410", "section_id": "SEC2002"}
             ]
-            context = store.read_plan_context(
+            _, context = store.read_plan_snapshot(
                 cookie_value=ticket.cookie_value,
                 term_id="2027SP",
             )
