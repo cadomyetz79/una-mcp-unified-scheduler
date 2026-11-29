@@ -7,7 +7,7 @@ directly from a browser or language-model response.
 No tokens, student records, tool traces, or raw chat text.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 
@@ -506,6 +506,16 @@ _ADD_DAY_FOLLOWUP = re.compile(
     re.IGNORECASE,
 )
 
+# Recognize common single-restriction wording without trusting arbitrary prose.
+_AVOID_DAY_FOLLOWUP = re.compile(
+    r"^\s*(?:(?:now|please|also)[,\s]+)*"
+    r"(?:avoid\s+(?:classes\s+on\s+)?|no\s+classes\s+on\s+)"
+    r"(?P<day>mondays?|tuesdays?|wednesdays?|"
+    r"thursdays?|fridays?|saturdays?|sundays?)"
+    r"(?:\s+classes)?[.!?]?\s*$",
+    re.IGNORECASE,
+)
+
 _DAY_CODES = {
     "monday": "MON",
     "tuesday": "TUE",
@@ -530,9 +540,10 @@ def _added_day_code(question: str) -> str | None:
     if type(question) is not str or len(question) > 500:
         return None
 
-    match = _ADD_DAY_FOLLOWUP.fullmatch(
-        question.replace("’", "'")
-    )
+    normalized = question.replace("’", "'")
+    match = _ADD_DAY_FOLLOWUP.fullmatch(normalized)
+    if match is None:
+        match = _AVOID_DAY_FOLLOWUP.fullmatch(normalized)
     if match is None:
         return None
 
@@ -608,6 +619,60 @@ def resolve_add_day_followup(
 
     rewritten = " ".join(parts)
     return rewritten if len(rewritten) <= 4000 else None
+
+
+def requested_context_for_followup(
+    question: str,
+    context: PlanContext | None,
+    *,
+    expected_term_id: str,
+) -> PlanContext | None:
+    """Derive user-requested constraints without claiming a verified plan.
+
+    Only supported, unambiguous follow-up language is accepted. This
+    structure may be retained as *pending requirements* when a model or
+    planner reply cannot produce verified schedule cards. It must never
+    itself be treated as proof of eligibility or registration.
+    """
+    if type(context) is not PlanContext:
+        return None
+
+    start_request = resolve_start_time_followup(
+        question, context, expected_term_id=expected_term_id,
+    )
+    if start_request is not None:
+        match = re.search(
+            r"before (\d{1,2}):(\d{2}) (AM|PM)\.$",
+            start_request,
+        )
+        if match is None:
+            return None
+        hour = int(match.group(1)) % 12
+        if match.group(3) == "PM":
+            hour += 12
+        start = f"{hour:02d}:{match.group(2)}"
+        return replace(context, earliest_start=start)
+
+    day_request = resolve_add_day_followup(
+        question, context, expected_term_id=expected_term_id,
+    )
+    if day_request is None:
+        return None
+
+    added = _added_day_code(question)
+    if added is None:
+        return None
+
+    days = set(context.avoid_days) | {added}
+    required = set(context.required_preferences) | {"avoid_days"}
+    return replace(
+        context,
+        avoid_days=tuple(day for day in _WEEKDAY_NAMES if day in days),
+        required_preferences=tuple(
+            preference for preference in _PREFERENCES
+            if preference in required
+        ),
+    )
 
 
 def continuation_cards_safe(
