@@ -88,3 +88,32 @@ def test_retrieve_returns_only_public_and_keeps_auth_boundary():
             assert health.json()["synthetic_only"] is True
 
     asyncio.run(exercise())
+
+
+def test_real_haystack_asgi_response_passes_bounded_leo_adapter():
+    """Integration uses actual in-memory BM25, not a forged stub result."""
+    import httpx2
+    from src.agent.haystack_adapter import HaystackRetriever
+
+    async def exercise():
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            base_url="http://127.0.0.1:18087",
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            retriever = HaystackRetriever(
+                base_url="http://127.0.0.1:18087",
+                token="token-employee",
+                client=client,
+            )
+            hits = await retriever.search("practice advising appointment", 3)
+            assert len(hits) == 1
+            assert hits[0].source_id == "demo-advising-v1"
+            assert hits[0].excerpt == (
+                "For a practice advising appointment, bring a draft timetable."
+            )
+            assert not await retriever.search("Executive salary bonuses", 3)
+            assert not await retriever.search("Acquisition budget", 3)
+
+    asyncio.run(exercise())
