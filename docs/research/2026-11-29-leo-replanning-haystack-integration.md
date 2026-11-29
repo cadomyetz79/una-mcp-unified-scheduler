@@ -56,7 +56,7 @@ Files:
 
 **Identity limitation:** The original Haystack team service uses fixed development token values. In the new browser integration, the gateway verifies its own synthetic JWT/claims and student ownership first, then uses a server-owned, local synthetic Haystack credential. The browser JWT is *never forwarded* as a token the Haystack service would pretend to validate. The service separately limits all /retrieve responses to public documents in its configured synthetic tenant; the client only displays an exact-pinned synthetic advising excerpt. This is a defense-in-depth research approximation, **not** delegated Entra authentication or production cross-service identity federation.
 
-**First integration CI:** 19 Haystack/adapter/security tests passed. Further CI, including the real service-to-adapter ASGI path, is recorded separately after it finishes. Local live manual Haystack browser execution has not yet been observed in this addendum.
+**Integration CI as of November 29:** 20 Haystack/adapter/security/service-ASGI tests passed; 477 root MCP/gateway tests passed; 1,073 AI-agent tests passed and 1 skipped. The root and specialist suites overlap; do not sum them as independent security coverage. Both workflow runs completed successfully on the documentation checkpoint. Local live manual Haystack browser execution has not yet been observed in this addendum.
 
 ## WORKING ASSUMPTIONS
 
