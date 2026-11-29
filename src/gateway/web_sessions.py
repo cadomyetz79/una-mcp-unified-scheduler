@@ -224,10 +224,20 @@ class StudentWebSessionStore:
         cookie_value: str | None,
         term_id: str,
     ) -> PlanContext | None:
-        """Read only this active browser session's context."""
-        return self.read_plan_snapshot(
-            cookie_value=cookie_value, term_id=term_id,
-        )[1]
+        """Read only the last planner-verified context.
+
+        Pending user requirements are never represented as an
+        academically verified plan to this compatibility API.
+        """
+        self.resolve(cookie_value=cookie_value)
+        with self._lock:
+            current = self._sessions.get(self._digest(cookie_value))
+            if current is None or current.expires_at <= time.time():
+                raise PermissionError("Session authentication required.")
+            context = current.plan_context
+            if context is not None and context.term_id != term_id:
+                return None
+            return context
 
     def read_plan_snapshot(
         self,
