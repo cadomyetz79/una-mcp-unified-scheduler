@@ -130,7 +130,13 @@ def temporary_certificate(folder):
     return str(certfile), str(keyfile)
 
 
-async def run(*, manifest_path: Path, credential_path: Path):
+async def run(
+    *,
+    manifest_path: Path | None,
+    credential_path: Path | None,
+    policy_backend: str = "ragflow",
+    haystack_url: str = "http://127.0.0.1:18087",
+):
     with pytest.MonkeyPatch.context() as mp:
         signing_key = rsa.generate_private_key(
             public_exponent=65537, key_size=2048,
@@ -220,43 +226,64 @@ async def run(*, manifest_path: Path, credential_path: Path):
                 num_predict=512,
             )
 
-        # Enable only the explicitly supplied synthetic lab.
-        # The live canary must pass before serving any browser.
-        from src.agent.ragflow_lab import verified_lab_retriever
-        from src.agent.authorized_policy_answer import (
-            AuthorizedPolicyAnswerer,
-        )
-
-        print("VERIFYING_LIVE_RAGFLOW_AUTHORIZATION", flush=True)
-
-        retriever, canary = await verified_lab_retriever(
-            manifest_path,
-            credential_path,
-            expected_tenant=TENANT,
-        )
-
-        if (
-            canary.get("passed") is not True
-            or len(canary.get("leo_document_allowlist", [])) != 2
-        ):
-            raise RuntimeError(
-                "Synthetic RAGFlow verification failed."
+        # Both retrieval paths are explicitly opt-in, read-only and
+        # synthetic. Do not mix RAGFlow and Haystack evidence in one run.
+        if policy_backend == "ragflow":
+            if manifest_path is None or credential_path is None:
+                raise ValueError("RAGFlow lab manifest and credentials required.")
+            from src.agent.ragflow_lab import verified_lab_retriever
+            from src.agent.authorized_policy_answer import (
+                AuthorizedPolicyAnswerer,
             )
-
-        print(
-            "LIVE_RAGFLOW_AUTHORIZATION_VERIFIED",
-            flush=True,
-        )
-
-        policy_answerer = AuthorizedPolicyAnswerer(
-            verifier=verifier,
-            tenant=TENANT,
-            issuer=issuer,
-            audience=API,
-            student_lookup=student_lookup,
-            retriever=retriever,
-            llm_factory=llm_factory,
-        )
+            print("VERIFYING_LIVE_RAGFLOW_AUTHORIZATION", flush=True)
+            retriever, canary = await verified_lab_retriever(
+                manifest_path, credential_path, expected_tenant=TENANT,
+            )
+            if (
+                canary.get("passed") is not True
+                or len(canary.get("leo_document_allowlist", [])) != 2
+            ):
+                raise RuntimeError("Synthetic RAGFlow verification failed.")
+            print("LIVE_RAGFLOW_AUTHORIZATION_VERIFIED", flush=True)
+            policy_answerer = AuthorizedPolicyAnswerer(
+                verifier=verifier,
+                tenant=TENANT, issuer=issuer, audience=API,
+                student_lookup=student_lookup,
+                retriever=retriever, llm_factory=llm_factory,
+            )
+        elif policy_backend == "haystack":
+            from src.agent.haystack_adapter import HaystackRetriever
+            from src.agent.haystack_policy_answer import (
+                AuthorizedHaystackPolicyAnswerer,
+            )
+            # Fixed local mock service credential. The actual browser JWT
+            # is verified first and is never forwarded to Haystack.
+            retriever = HaystackRetriever(
+                base_url=haystack_url,
+                token="token-employee",
+            )
+            print("VERIFYING_LIVE_HAYSTACK_PUBLIC_RETRIEVAL", flush=True)
+            sources = await retriever.search(
+                "practice advising appointment", limit=3,
+            )
+            if not (
+                len(sources) == 1
+                and sources[0].source_id == "demo-advising-v1"
+                and sources[0].title == "Synthetic Advising Guide (fictional demo)"
+                and sources[0].excerpt
+                == "For a practice advising appointment, bring a draft timetable."
+                and not await retriever.search("Executive salary bonuses", limit=3)
+                and not await retriever.search("Acquisition budget", limit=3)
+            ):
+                raise RuntimeError("Synthetic Haystack public/ACL canary failed.")
+            print("LIVE_HAYSTACK_PUBLIC_RETRIEVAL_VERIFIED", flush=True)
+            policy_answerer = AuthorizedHaystackPolicyAnswerer(
+                verifier=verifier,
+                tenant=TENANT, issuer=issuer, audience=API,
+                student_lookup=student_lookup, retriever=retriever,
+            )
+        else:
+            raise ValueError("Unsupported research policy backend.")
 
         runner = AuthenticatedSchedulingRunner(
             policy_answerer=policy_answerer,
@@ -516,14 +543,14 @@ async def run(*, manifest_path: Path, credential_path: Path):
             print("Model: qwen3:4b-instruct")
             print("Local Ollama: http://127.0.0.1:11434")
             print("Scheduling: Plan CIS376 and CIS410")
-            print(
-                "Policy: What university planning guidance "
-                "is available?"
-            )
-            print("Live synthetic RAGFlow retrieval enabled.")
+            if policy_backend == "haystack":
+                print("Policy: How should I prepare for a practice advising appointment?")
+            else:
+                print("Policy: What university planning guidance is available?")
+            print(f"Live synthetic {policy_backend} retrieval enabled.")
             print("Example: Plan CIS376 and CIS410")
             print("Example: Avoid Friday classes.")
-            print("Each message starts a new agent run.")
+            print("Supported scheduling follow-ups use deterministic replanning.")
             print()
             print("No real Entra login or Banner data.")
             print("No enrollment operations available.")
@@ -542,20 +569,28 @@ async def run(*, manifest_path: Path, credential_path: Path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Local synthetic Leo + MCP + RAGFlow demo"
+        description="Local synthetic Leo + MCP + optional RAGFlow or Haystack demo"
     )
     parser.add_argument(
-        "--ragflow-lab-manifest",
-        type=Path,
-        required=True,
+        "--policy-backend",
+        choices=("ragflow", "haystack"),
+        default="ragflow",
     )
     parser.add_argument(
-        "--ragflow-lab-credentials",
-        type=Path,
-        required=True,
+        "--haystack-url",
+        default="http://127.0.0.1:18087",
     )
+    parser.add_argument("--ragflow-lab-manifest", type=Path)
+    parser.add_argument("--ragflow-lab-credentials", type=Path)
     args = parser.parse_args()
+    if args.policy_backend == "ragflow" and (
+        args.ragflow_lab_manifest is None
+        or args.ragflow_lab_credentials is None
+    ):
+        parser.error("RAGFlow manifest and credentials required for ragflow.")
     asyncio.run(run(
         manifest_path=args.ragflow_lab_manifest,
         credential_path=args.ragflow_lab_credentials,
+        policy_backend=args.policy_backend,
+        haystack_url=args.haystack_url,
     ))

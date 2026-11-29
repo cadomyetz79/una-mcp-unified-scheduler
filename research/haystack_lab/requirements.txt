@@ -1,0 +1,5 @@
+haystack-ai==3.2.0
+fastapi
+uvicorn
+pytest
+httpx
