@@ -56,7 +56,7 @@ Files:
 
 **Identity limitation:** The original Haystack team service uses fixed development token values. In the new browser integration, the gateway verifies its own synthetic JWT/claims and student ownership first, then uses a server-owned, local synthetic Haystack credential. The browser JWT is *never forwarded* as a token the Haystack service would pretend to validate. The service separately limits all /retrieve responses to public documents in its configured synthetic tenant; the client only displays an exact-pinned synthetic advising excerpt. This is a defense-in-depth research approximation, **not** delegated Entra authentication or production cross-service identity federation.
 
-**Integration CI as of November 29:** 20 Haystack/adapter/security/service-ASGI tests passed; 477 root MCP/gateway tests passed; 1,073 AI-agent tests passed and 1 skipped. The root and specialist suites overlap; do not sum them as independent security coverage. Both workflow runs completed successfully on the documentation checkpoint. Local live manual Haystack browser execution has not yet been observed in this addendum.
+**Integration CI as of November 29:** 20 Haystack/adapter/security/service-ASGI tests passed; 477 root MCP/gateway tests passed; 1,073 AI-agent tests passed and 1 skipped. The root and specialist suites overlap; do not sum them as independent security coverage. Both workflow runs completed successfully on the documentation checkpoint. **LIVE OBSERVATION (user transcript, 2026-11-29):** The user launched the opt-in Haystack Leo browser path on the development PC and asked `Policy: How should I prepare for a practice advising appointment?` Leo returned the exact pinned source ID `[demo-advising-v1]`, title `Synthetic Advising Guide (fictional demo)`, excerpt `For a practice advising appointment, bring a draft timetable.`, and `No enrollment performed.` This demonstrates one authenticated synthetic Haystack policy-retrieval path functioning in the browser; it does **not** itself verify denial of restricted material, end-to-end scheduling in the same instance, or cross-student refusal.
 
 ## WORKING ASSUMPTIONS
 
@@ -67,14 +67,14 @@ Files:
 
 - The real team-managed Haystack deployment, production JWT verification, Entra group refresh, institutional data provenance, actual Banner and enrollment operations remain unconnected.
 - Only supported single-change scheduling follow-ups are guaranteed to use deterministic replanning; arbitrary compound changes, revisions/relaxations and cross-session persistence need separate design and tests.
-- The Haystack browser code still requires a live developer-PC rehearsal with Ollama and the protected synthetic MCP gateway; CI is not proof that the user's specific local services are running.
+- The user has now demonstrated one live synthetic Haystack policy retrieval in Leo's browser. The remaining live integration rehearsal covers scheduling in that instance, restricted-source non-disclosure, and cross-student refusal; a single successful policy query is not proof of those behaviors.
 - The single source pinned for the Haystack lab is fictional. No claim is made that Leo has loaded actual university policies.
 - The explicit “Policy:” prefix is still required in this browser lab; the model is not yet orchestrating all retrieval and scheduling choices within one unrestricted free-text turn.
 
 ## RECOMMENDATIONS / NEXT GATES
 
-1. Finish the new Haystack CI and keep PR #6 draft until green.
-2. Rehearse the opt-in browser launcher on the developer PC with source-cited advising query, forbidden restricted canaries, scheduling follow-up and cross-student refusal.
+1. Haystack CI and the single source-cited live advising query have passed. Keep PR #6 draft until the remaining browser security/scheduling rehearsal is recorded.
+2. Run a minimal final opt-in Haystack browser check: restricted-document policy request (no restricted source displayed), scheduling with mandatory Wednesday/Friday exclusions, and a cross-student grades request (refused without unauthorized access).
 3. Compare the observed Haystack browser results with the already verified RAGFlow baseline, labeling each backend.
 4. Obtain owner review before any branch merge. Keep frozen evaluation results and the v1.4 review SOT unchanged; append dated evidence rather than rewriting historical claims.
 5. For any real institutional use, replace synthetic identity, mock tokens, dataset and ACL assumptions with university-approved systems and independent security assessment.
