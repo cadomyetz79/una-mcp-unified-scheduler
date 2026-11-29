@@ -19,6 +19,7 @@ from src.gateway.app import ChatRequest, ChatResponse
 from src.gateway.plan_context import (
     continuation_cards_safe,
     from_verified_planner_result,
+    requested_context_for_followup,
     resolve_add_day_followup,
     resolve_start_time_followup,
 )
@@ -224,18 +225,40 @@ def install_browser_session_routes(
                 expected_term_id=term_id,
             )
 
+        # This is a user's requested change, not an academic plan.
+        # Preserve it separately if the planner cannot verify a revision.
+        pending_requested = requested_context_for_followup(
+            payload.question,
+            prior_context,
+            expected_term_id=term_id,
+        )
+
         effective_question = (
             resolved if resolved is not None
             else payload.question
         )
 
         try:
-            result = await assistant_runner(
-                question=effective_question,
-                student_id=session.student_id,
-                term_id=term_id,
-                bearer_token=session.bearer_token,
+            # Recognized follow-ups carry a typed, server-side snapshot.
+            # When supported, deterministically replan instead of asking
+            # the LLM to reconstruct requirements from prose.
+            direct_planner = getattr(
+                assistant_runner, "plan_verified", None
             )
+            if pending_requested is not None and callable(direct_planner):
+                result = await direct_planner(
+                    plan_context=pending_requested,
+                    student_id=session.student_id,
+                    term_id=term_id,
+                    bearer_token=session.bearer_token,
+                )
+            else:
+                result = await assistant_runner(
+                    question=effective_question,
+                    student_id=session.student_id,
+                    term_id=term_id,
+                    bearer_token=session.bearer_token,
+                )
         except Exception:
             raise HTTPException(
                 503, "Scheduling service is unavailable."
@@ -288,6 +311,22 @@ def install_browser_session_routes(
             elif context is not None:
                 context_to_save = context
 
+        # A missing/invalid planner response must not discard a valid
+        # user requirement or expose stale model prose as a new plan.
+        pending_to_save = None
+        if (
+            pending_requested is not None
+            and context_to_save is None
+        ):
+            pending_to_save = pending_requested
+            cards = None
+            continuity_notice = (
+                "Your scheduling requirement was recorded, but "
+                "I couldn't verify a revised schedule that satisfies "
+                "all your requirements. The previous verified plan "
+                "has not been replaced. No enrollment was performed."
+            )
+
         # Recheck even cardless replies: revoked sessions and stale model
         # prose must not escape merely because no proposal can be saved.
         try:
@@ -295,6 +334,7 @@ def install_browser_session_routes(
                 cookie_value=cookie,
                 expected_revision=revision,
                 context=context_to_save,
+                pending_requirements=pending_to_save,
             )
         except PermissionError:
             raise HTTPException(

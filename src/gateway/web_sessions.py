@@ -60,6 +60,10 @@ class _StoredSession:
     plan_context: PlanContext | None = field(
         default=None, repr=False
     )
+    # User-supplied requirements not yet validated as a new schedule.
+    pending_requirements: PlanContext | None = field(
+        default=None, repr=False
+    )
 
 
 class StudentWebSessionStore:
@@ -220,10 +224,20 @@ class StudentWebSessionStore:
         cookie_value: str | None,
         term_id: str,
     ) -> PlanContext | None:
-        """Read only this active browser session's context."""
-        return self.read_plan_snapshot(
-            cookie_value=cookie_value, term_id=term_id,
-        )[1]
+        """Read only the last planner-verified context.
+
+        Pending user requirements are never represented as an
+        academically verified plan to this compatibility API.
+        """
+        self.resolve(cookie_value=cookie_value)
+        with self._lock:
+            current = self._sessions.get(self._digest(cookie_value))
+            if current is None or current.expires_at <= time.time():
+                raise PermissionError("Session authentication required.")
+            context = current.plan_context
+            if context is not None and context.term_id != term_id:
+                return None
+            return context
 
     def read_plan_snapshot(
         self,
@@ -247,7 +261,11 @@ class StudentWebSessionStore:
                     "Session authentication required."
                 )
 
-            context = current.plan_context
+            context = (
+                current.pending_requirements
+                if current.pending_requirements is not None
+                else current.plan_context
+            )
             if context is not None and context.term_id != term_id:
                 context = None
 
@@ -284,6 +302,7 @@ class StudentWebSessionStore:
 
             self._sessions[key] = replace(
                 current, plan_context=context,
+                pending_requirements=None,
                 plan_revision=current.plan_revision + 1,
             )
 
@@ -293,17 +312,25 @@ class StudentWebSessionStore:
         cookie_value: str | None,
         expected_revision: int,
         context: PlanContext | None = None,
+        pending_requirements: PlanContext | None = None,
     ) -> None:
-        """Validate a completed request and atomically save verified context.
+        """Atomically save verified plans or pending user requirements.
 
-        None validates the revision/lifetime without changing context.
-        Revisions come from read_plan_snapshot, never browser or model input.
-        No lock is held while calling the model or MCP.
+        Pending requirements are never considered a verified schedule.
+        Both kinds of updates are revision-checked against concurrent
+        browser calls; no lock is held across model or MCP work.
         """
         if type(expected_revision) is not int or expected_revision < 0:
             raise ValueError("Valid context revision required.")
         if context is not None and type(context) is not PlanContext:
             raise TypeError("Validated PlanContext required.")
+        if (
+            pending_requirements is not None
+            and type(pending_requirements) is not PlanContext
+        ):
+            raise TypeError("Structured pending requirements required.")
+        if context is not None and pending_requirements is not None:
+            raise ValueError("Cannot commit pending and verified plans together.")
         self.resolve(cookie_value=cookie_value)
         with self._lock:
             key = self._digest(cookie_value)
@@ -315,6 +342,12 @@ class StudentWebSessionStore:
             if context is not None:
                 self._sessions[key] = replace(
                     current, plan_context=context,
+                    pending_requirements=None,
+                    plan_revision=current.plan_revision + 1,
+                )
+            elif pending_requirements is not None:
+                self._sessions[key] = replace(
+                    current, pending_requirements=pending_requirements,
                     plan_revision=current.plan_revision + 1,
                 )
 
@@ -340,6 +373,7 @@ class StudentWebSessionStore:
 
             self._sessions[key] = replace(
                 current, plan_context=None,
+                pending_requirements=None,
                 plan_revision=current.plan_revision + 1,
             )
 

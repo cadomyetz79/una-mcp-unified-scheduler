@@ -357,6 +357,31 @@ async def run(*, manifest_path: Path, credential_path: Path):
 
                 return result
 
+        async def observed_verified_planner(**kwargs):
+            # A validated follow-up bypasses model tool-selection, but
+            # not identity binding, MCP authentication or planner rules.
+            if (
+                kwargs["student_id"] != "S10001"
+                or kwargs["term_id"] != TERM
+            ):
+                raise PermissionError("Invalid synthetic student context.")
+
+            async with model_gate:
+                print("VERIFIED_FOLLOWUP_PLANNING_STARTED", flush=True)
+                result = await asyncio.wait_for(
+                    runner.plan_verified(**kwargs),
+                    timeout=240,
+                )
+                print(
+                    "VERIFIED_FOLLOWUP_PLANNING_FINISHED",
+                    "options=",
+                    len((result.plan_cards or {}).get("options", [])),
+                    flush=True,
+                )
+                return result
+
+        observed_runner.plan_verified = observed_verified_planner
+
         sessions = StudentWebSessionStore(
             student_lookup=student_lookup,
             allowed_issuer=issuer,
