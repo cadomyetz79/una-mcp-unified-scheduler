@@ -96,3 +96,17 @@ The same user had separately verified the preceding authorized source-cited advi
 2. Compare observed Haystack browser results with the independently live-tested RAGFlow baseline, labeling each backend and keeping the frozen November 14 evaluation unchanged.
 3. Extend future work to arbitrary compound follow-ups and explicit relaxation of a restriction; neither was demonstrated here.
 4. For real institutional use, replace synthetic identity, mock tokens, datasets and ACL assumptions with approved systems and independently assess security.
+
+## CONFIRMED — Post-merge integration checkpoint (2026-11-29)
+
+Project owner explicitly approved integrating PR #5 and PR #6 into `integration/browser-gateway-20261102` while leaving `main` untouched.
+
+- **PR #5** — adaptive scheduling and trusted pending requirements: merged into `integration/browser-gateway-20261102`; merge commit `697d1579605287289f2b3edf31ce3d9138c64184`.
+- **PR #6** — opt-in synthetic Haystack public-policy integration: retargeted to the same browser integration branch after PR #5, then merged; merge commit `4ec4f224ccc5005bcc9befc13f15dc98a54e9975`.
+- GitHub branch API confirmed `main` remained at `c22396e3a8a8468c40a76d5fd3fba9c5aca072fa` and the integration branch at `4ec4f224ccc5005bcc9befc13f15dc98a54e9975` immediately after the merges.
+- The separate RAGFlow checkpoint remains at `archive/leo-ragflow-verified-20261129`. The synthetic research login is still not production Entra, and no real Banner records or enrollment operations were introduced.
+
+**Post-merge CI evidence for code commit `4ec4f224...`:** all six recorded GitHub workflow runs on that exact head SHA completed successfully: push-triggered MCP integration and Haystack synthetic integration; pull-request-triggered MCP integration, Haystack integration, Chromium Leo browser smoke, and AI-agent platform matrix. The integration workflow logs reported **477 passed** in root tests; **1,073 passed, 1 skipped** in the AI-agent subproject; the Haystack specialist workflow reported **20 passed**. The dedicated AI-agent matrix succeeded on Linux and Windows with Python 3.12 and 3.13. Overlapping test counts must not be added to imply distinct coverage.
+
+**State:** The approved changes are now integrated into the browser integration branch, not `main`. Subsequent research documentation edits do not alter the tested application code. The live synthetic browser demonstration and post-merge CI verify the research prototype only; academic production adoption would require separate approval, real authentication and authoritative data integration.
+
